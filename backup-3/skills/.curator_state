@@ -1,0 +1,9 @@
+{
+  "last_report_path": "C:\\Users\\kevin\\AppData\\Local\\hermes\\logs\\curator\\20260606-222136",
+  "last_run_at": "2026-06-06T22:21:36.801940+00:00",
+  "last_run_duration_seconds": 524.501705,
+  "last_run_summary": "auto: no changes; llm: Here is the structured report:\n\n## Structured summary (required)\n\n```yaml\nconsolidations:\n  - from: writing-plans\n    into: plan\n    reason: ~95% identical content (both write implementation plans with bite-sized tasks, exact paths, complet…\narchived 12 skill(s):\n  • node-inspect-debugger → systematic-debugging\n  • python-debugpy → systematic-debugging\n  • baoyu-infographic — pruned (stale)\n  • github-auth — pruned (stale)\n  • github-code-review — pruned (stale)\n  • github-issues — pruned (stale)\n  • github-pr-workflow — pruned (stale)\n  • github-repo-management — pruned (stale)\n  • heartmula — pruned (stale)\n  • pretext — pruned (stale)\n  … and 2 more\nfull report: hermes curator status\nkeep an umbrella stable: hermes curator pin systematic-debugging",
+  "last_run_summary_shown_at": "2026-05-30T21:22:29.695199+00:00",
+  "paused": false,
+  "run_count": 1
+}
