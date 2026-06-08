@@ -48,7 +48,17 @@ Unten:
 - Variable Schrittweite (±25%)
 - Zufälliger Winkel-Versatz (±2°)
 - Zufälliger y-Versatz (±6px)
-- Karten zufällig aus 29 gewählt (keine direkten Wiederholungen)
+- Karten zufällig aus 29 gewählt (keine direkten Wiederholungen — gleiche Karten nebeneinander sieht künstlich aus)
+
+### Häufige Build-Fehler
+
+| Problem | Ursache | Lösung |
+|---------|---------|--------|
+| **Gestretchte Bilder** | Center-Crop von quadratisch (2000x2000) auf 2:3 (1000x1500) | **Letterbox-Ansatz:** Canvas 2000x3000 mit dominanter Hintergrundfarbe, Bild mittig platzieren. Nie croppen! |
+| **Verpixelte Qualität** | JPEG-Kompression + Runterskalieren | **PNG verlustfrei speichern, volle Auflösung behalten** — Ausgabe 2000x3000 PNG |
+| **Künstlicher Fächer** | Alle Karten gleicher Winkel, gleicher Abstand | Zufalls-Versatz ±2° bei Winkeln, ±25% bei Schrittweite, ±6px y-Versatz |
+| **Hintergrund durchscheinend** | Zu wenige Karten, zu grosser Abstand | **Dicht packen:** Reihe 1 (hinten) gap=50px, Reihe 3 (vorn) gap=76px. ~200+ Karten total |
+| **Bildinhalte abgeschnitten** | Crop statt Letterbox | **Nie croppen!** Quadratische Produktbilder immer in Letterbox setzen |
 
 ## 🧠 Workflow-Regel: Keine Rückfragen bei Go
 
@@ -92,12 +102,9 @@ python batch_build_all.py                                   # Alle 9 Decks
 
 Beide Scripts: `D:\jerrys-brain\pinterest-pins\`
 
-## 🔬 Labor-Forschung (Selbststeuernder Cronjob)
+## 🔬 Labor-Forschung
 
-Siehe `references/labor-forschung-cronjob.md` für das vollständige Setup:
-- Cronjob "Jerrys Labor-Forschung" (ID: 36b953991d35) täglich 10:00
-- Selbststeuernde Schleife: liest Tagebuch → forscht → dokumentiert → updated Plan
-- Ordner: `D:\jerrys-brain\labor\`
+Details im Skill `labor-forschung`. Cronjob (ID: 36b953991d35) täglich **06:00** — Zusammenfassung per WhatsApp mit Gateway-Check.
 
 ## 🧠 Quellen
 
