@@ -1,144 +1,95 @@
 ---
 name: etsy-draft-listing-automation
-description: Creates unpublished Etsy draft listings for German digital download products. Automates browser navigation, field filling, tag entry, category selection, price setting, and draft saving. Use for any Etsy listing creation task — even if the user just says "mach das Listing" or "Etsy Entwurf erstellen".
+description: Etsy listing text-content generator for manual browser workflow. Prepares copy-paste-ready listing data (title, description, tags, price) for digital download products. API draft creation is structure-only (no file upload). See references/digital-files-limitation.md
 ---
 
-# Etsy Draft Listing Creator (German Shop)
+# Etsy Listing Content Generator (German Shop)
 
-> **⚠️ API-Methode bevorzugen (wenn möglich):** Siehe `references/etsy-api-workflow.md` — schneller, kein Browser nötig. Diese Skill hier = Browser-Fallback.
+> **⚠️ ZWEI GETRENNTE LIMITATIONEN (Stand Juni 2026):**
+>
+> **1. ✅ `listing_type` + `type` Fix (gelöst):** Der ursprüngliche API-Call hatte NUR `listing_type: "download"`. Etsy braucht aber BEIDE Felder — `listing_type: "download"` + `type: "download"`. Ohne `type` behandelt Etsy das Listing als physisches Produkt (verlangt Versandprofil, Gewicht). **Seit 2026-06-08: Beide Felder werden gesetzt → API erstellt korrekte digitale Drafts.**
+>
+> **2. ❌ Digital File Upload via API (ungelöst — API-Limit):** Etsy API v3 erlaubt KEINEN Upload von digitalen Dateien (PDFs, Zips). Das ist eine bekannte API-Beschränkung, kein Konfigurationsproblem. Dateien müssen manuell im Browser hochgeladen werden.
+>
+> Siehe `references/etsy-api-workflow.md` für den vollständigen API-Call mit beiden Feldern.
 
-This skill automates creating an unpublished draft listing on a German-language Etsy shop for digital download products. Was originally adapted from `Desktop/etsy/etsy-draft-listing.skill`.
+This skill prepares listing content for German digital download products on Etsy (Shop: vpdeDigital).
+Der primäre Workflow: **Text-Inhalte generieren → Kevin pastet in den Browser → Kevin lädt Dateien hoch**.
 
 ## Prerequisites
 
-- **Token file:** `inventory/etsy_token.json` (see `references/token-file-discovery.md` for the file's current state and missing api_key gap)
-- User must already be logged into Etsy (cannot enter passwords)
-- An SEO text file must be ready with: Title, Description, Tags, Price
-- Browser tools must be available
+- **API-Token:** `D:\\jerrys-brain\\data\\credentials\\etsy_token.json`
+- **API-Credentials:** `D:\\jerrys-brain\\data\\credentials\\etsy_api.md`
+- **Shop-ID:** 66093609, **Taxonomy:** 1138
+- **Text-Datei** mit Title, Description, Tags, Price muss bereit sein
 
-## Step 1 — Navigate to Create Listing
+## Primary Workflow — Text Content Generation (für manuelle Browser-Erstellung)
 
-```
-browser_navigate("https://www.etsy.com/your/shops/me/tools/listings/create")
-```
+Da API-Erstellte Drafts im Browser keine Digital-File-Upload-Sektion zeigen, ist der beste Workflow:
 
-⚠️ The URL `/sell/listings/new` returns a 404 "Herrje!" error. Always use `/your/shops/me/tools/listings/create`.
+1. **Ich generiere** Title, Description, Tags, Price als fertigen Text
+2. **Kevin öffnet** `https://www.etsy.com/your/shops/me/tools/listings/create` im Browser
+3. **Kevin wählt** "Digitale Dateien" (oben, Karte anklicken)
+4. **Kevin pastet** Title, Description, Tags, Price aus meiner Vorlage
+5. **Kevin lädt** die PDFs hoch
+6. **Kevin speichert** als Entwurf
 
-Wait 2 seconds, then confirm the editor loaded ("Neuer Artikel" heading visible).
+Das erspart Kevin 80% der Tipparbeit — nur noch copy-paste + Datei-Upload.
 
-## Step 2 — Select Article Type FIRST
+## Erstellen eines API-Drafts (eingeschränkt)
 
-Select "Digitale Dateien" BEFORE filling anything — this changes which fields are shown.
+> **⚠️ LIMITATION:** Ein API-erstellter Draft mit `listing_type: "download"` zeigt im Browser-Editor KEINE "Digitale Dateien"-Upload-Sektion. Du kannst nachträglich KEINE Dateien hinzufügen. Nur für physische Produkte oder reine Text-Struktur nutzen.
+>
+> Siehe `references/digital-files-limitation.md`.
 
-```
-browser_snapshot → find "Digitale Dateien" → browser_click
-```
+### Step 1 — Token refreshen
 
-Confirm the dark-bordered "Digitale Dateien" card is selected.
+Access tokens laufen nach 3600s ab. IMMER vorher refreshen (siehe `references/etsy-api-workflow.md`).
 
-## Step 3 — Fill Title
+### Step 2 — Draft via API erstellen
 
-Max 140 characters. Verify character counter.
+Siehe `references/etsy-api-workflow.md` für den vollständigen API-Call mit curl.
+Beide Felder setzen: `listing_type` und `type` auf `"download"`.
 
-```
-browser_click on Titel field
-browser_type "<SEO title (max 140 chars)>"
-```
+### Browser-Schritte (Kevin auf seinem Rechner)
 
-## Step 4 — Fill Description
+Die folgenden Schritte führt Kevin manuell im Browser durch — DataDome blockt Browser-Automation von hier.
 
-Paste full description with emoji formatting.
+**Schritt 1 — Create Listing öffnen:**
+`https://www.etsy.com/your/shops/me/tools/listings/create`
+(NICHT `/sell/listings/new` — das gibt 404)
 
-```
-browser_click on Beschreibung textarea
-browser_type "<full description with emojis>"
-```
+**Schritt 2 — "Digitale Dateien" auswählen** BEVOR irgendwas ausgefüllt wird.
+Die dunkel umrandete Karte muss ausgewählt sein.
 
-## Step 5 — Fill Tags
-
-Max 13 tags, each ≤20 characters. Add one at a time:
-
-```
-browser_click on Tags input
-browser_type "<tag>"
-browser_press "Enter"
-```
-
-Repeat for all 13. Confirm "Alle 13 verwendet" appears.
-
-## Step 6 — Select Category
-
-Use "Top-Kategorien" — faster than searching.
-
-Look for "Tarot" or relevant category option. Confirm category path appears.
-
-## Step 7 — Set "Wann wurde es hergestellt?" (JavaScript trick)
-
-This dropdown is unreliable via UI. Use JavaScript:
-
-```javascript
-const sel = Array.from(document.querySelectorAll('select'))
-  .find(s => Array.from(s.options).some(o => o.value === 'made_to_order'));
-if (sel) {
-  sel.value = '2020_2026';
-  sel.dispatchEvent(new Event('change', { bubbles: true }));
-  sel.dispatchEvent(new Event('input', { bubbles: true }));
-}
-```
-
-Run via browser_console. Confirm "2020 - 2026" appears.
-
-## Step 8 — Fill "Wie es hergestellt wird" radio buttons
-
-Three groups — all must be set:
-
-1. "Wer hat es gemacht?" → **"Ich war's"** radio
-2. "Was ist es?" → **"Ein fertiges Produkt"** radio
-3. "Wie wird dieser digitale Inhalt erstellt?" → **"Von mir geschaffen"** radio
-
-Take a screenshot to confirm all three filled.
-
-## Step 9 — Set Price and Quantity
-
-**Price:** Use COMMA as decimal separator (9,99 not 9.99 — German locale)
-**Quantity:** 999 (digital items are unlimited)
-
-## Step 10 — Save as Draft
-
-Click "Als Entwurf speichern". Wait 4 seconds.
-
-**Success:** URL changes to `/your/shops/me/tools/listings` (listings overview).
-**Failure:** Error message "Bitte behebe die folgenden Fehler" in red at bottom.
-
-## Step 11 — Confirm Draft and Extract Listing ID
-
-Filter by "Entwurf" status. Find the draft listing with correct title.
-
-Click gear icon → "Bearbeiten" → Extract numeric ID from URL:
-`https://www.etsy.com/your/shops/me/listing-editor/edit/<LISTING_ID>`
-
-Public listing URL: `https://www.etsy.com/listing/<LISTING_ID>`
+**Schritt 3-9 — Titel, Beschreibung, Tags, Kategorie, Preis ausfüllen:**
+Ich generiere die fertigen Texte, Kevin pastet sie ein.
 
 ## Error Recovery
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| "Wann wurde es hergestellt?" | Dropdown not set | Use JS method in Step 7 |
-| "Kategorie" | Category not confirmed | Click from Top-Kategorien list |
-| Preis field empty | Wrong decimal separator | Use comma: 9,99 |
-| Page still shows editor | Validation errors | Check red error links at bottom |
-| 404 "Herrje!" | Wrong URL | Use `/your/shops/me/tools/listings/create` |
+| API-Draft zeigt keine "Digitale Dateien"-Upload-Sektion | Etsy-API kann keine vollwertigen digitalen Drafts erstellen — selbst mit korrekten Feldern | Listing von Grund auf im Browser als "Digitale Dateien" erstellen. API nur für Text-Generierung. Siehe `references/digital-files-limitation.md` |
+| Etsy behandelt Listing als physisch | `type` oder `listing_type` fehlt im API-POST | **Beide setzen:** `"listing_type": "download"` + `"type": "download"` |
+| "Wann hergestellt?" Dropdown | Nicht via UI setzbar | JS: `sel.value='2020_2026'; sel.dispatchEvent(new Event('change', {bubbles:true}))` |
+| "Kategorie" nicht gesetzt | Nicht bestätigt | Aus Top-Kategorien klicken |
+| Preis leer | Falsches Dezimaltrennzeichen | Komma: 9,99 |
+| Editor bleibt nach Speichern | Validierungsfehler | Rote Fehler-Links unten prüfen |
+| 404 "Herrje!" | Falsche URL | `/your/shops/me/tools/listings/create` verwenden |
+| DataDome blockt Browser | Bot-Erkennung | Nicht automatisierbar. Kevin macht es im Browser |
 
-## Quick Checklist
+## Quick Checklist (für manuelle Browser-Erstellung)
 
-- [ ] Digitale Dateien selected
-- [ ] Titel filled (max 140 chars)
-- [ ] Beschreibung filled
-- [ ] Alle 13 Tags gesetzt
-- [ ] Kategorie selected from top-categories
-- [ ] "Wann hergestellt?" = 2020 - 2026 (via JS)
-- [ ] "Ich war's" selected
-- [ ] "Ein fertiges Produkt" selected
-- [ ] "Von mir geschaffen" selected
-- [ ] Preis = 9,99 (comma!)
-- [ ] Stückzahl = 999
+**Text-Vorbereitung durch API:**
+- [ ] Titel generiert (max 140 Zeichen)
+- [ ] Beschreibung mit Emojis generiert
+- [ ] Alle 13 Tags generiert (je ≤20 Zeichen)
+- [ ] Kategorie-ID 1138 notiert
+- [ ] Preis (Komma!) und Stückzahl 999
+
+**Kevin im Browser:**
+- [ ] Create Listing aufgemacht
+- [ ] "Digitale Dateien" ausgewählt (Karte)
+- [ ] Meine Texte eingefügt
+- [ ] PDFs hochgeladen
+- [ ] Als Entwurf gespeichert

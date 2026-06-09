@@ -1,4 +1,4 @@
-Scott: vp-store.de Shopify/Etsy Oracles. Deutsch Chat, Englisch Produkte. Kein Flux ohne OK. Instagram @vpstore. "Mach es" = keine Fragen, alles durchziehen bis fertig. Vor "fertig" selbst prüfen. Keine Behauptungen ohne Check. "Erstmal drüber reden" = Plan-first. Pragmatisch, Workaround > Sackgasse.
+Scott: vp-store.de Shopify/Etsy Oracles. Deutsch Chat. "Mach es" = durchziehen, vorher prüfen. Workaround > Sackgasse. Liebt lebendige 3D Visuals: lila, pulsierend, individuelle Phasen, viel Abstand, langsame Rotation, mehrere Animation-Layer.
 §
 Scott erwartet: Vor dem Melden "fertig" selbst prüfen/verifizieren. Nichts als erledigt ausgeben was nicht visuell bestätigt wurde. Keine Behauptungen ohne Check.
 §

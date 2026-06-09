@@ -1,11 +1,10 @@
 {
   "snapshot": 2,
-  "created": "2026-06-08T21:42:39.083122",
+  "created": "2026-06-09T03:00:23.862608",
   "items": [
     "memories",
     "skills",
     "SOUL.md",
     "config.yaml"
-  ],
-  "hermes_home": "C:\\Users\\kevin\\AppData\\Local\\hermes"
+  ]
 }

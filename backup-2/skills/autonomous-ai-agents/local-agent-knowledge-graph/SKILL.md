@@ -14,7 +14,8 @@ author: Hermes Agent + Scott
 # Local Agent Knowledge Graph
 
 ## Trigger
-"gehirn", "wissensgraph", "knowledge graph", "lokale db", "kuzu", "vis.js",
+"gehirn", "wissensgraph", "knowledge graph", "graphify", "graphify-out",
+"lokale db", "kuzu", "vis.js",
 "nodes und edges", "graph visualization", "mein wissen speichern",
 "externe festplatte gehirn", "netzwerk", "visualisierung klicken",
 "träumen", "verbindungen angucken", "mögliche verbindungen legen",
@@ -1047,6 +1048,278 @@ Wenn Scott sagt "träum mal für X Minuten", dann:
 4. Der Cron-Job soll die Analyse-Datei laden und einen Report aus den gefundenen Lücken schreiben
 
 **Wichtig**: `deliver: "all"` statt `"local"` — Scott hat WhatsApp als Home-Channel, sonst sieht er den Report nicht auf dem Handy.
+
+## 3D Interactive Graph Visualization (3d-force-graph)
+
+Neben der 2D vis.js Version (`brain.html` oder graphify's `graph.html`) gibt es eine **3D-Version** mit Three.js/WebGL für beeindruckende, interaktive 3D-Graphen.
+
+### Wann 3D nutzen
+
+- **Präsentationen / Demo** — der 3D-Effekt mit Auto-Rotation sieht spektakulär aus
+- **Entdecken des Graphen** — in 3D sieht man Cluster und Communities räumlich
+- **Für Scott zum Zeigen** — "schau mal, was Jerry's Brain kann" 🔥
+
+### Bibliothek
+
+[`3d-force-graph`](https://github.com/vasturiano/3d-force-graph) von vasturiano — Three.js-basiert, 50k+ GitHub Stars, MIT-Lizenz. Lädt von CDN (`cdn.jsdelivr.net/npm/3d-force-graph` — **unpkg.com ist BROKEN**, siehe `references/3d-force-graph-visualization.md`), kein npm/Webpack nötig.
+
+### Datenformat-Konvertierung
+
+graphify's `graph.json` (NetworkX JSON-Format) muss in `3d-force-graph`-Format konvertiert werden:
+
+| graphify-Format (NetworkX) | 3d-force-graph-Format |
+|---|---|
+| `nodes: [{id, label, community, file_type, ...}]` | `nodes: [{id, label, val, color, community, ...}]` |
+| `links: [{source, target, relation, weight, ...}]` | `links: [{source, target, relation}]` |
+
+**Wichtige Transformationen:**
+1. **source/target** sind in graphify direkt die Node-IDs (z.B. `"scripts::brain"`) — können 1:1 übernommen werden
+2. **val** (Node-Grösse) wird aus dem Degree berechnet: `2 + (degree / max_degree) * 10`
+3. **color** wird aus der Community generiert (91+ Farben via HSL-Palette)
+4. **link**-source/target bleiben Strings (kein Object-Reference-Format nötig)
+
+### Community-Farben generieren (91+)
+
+```python
+import colorsys
+
+def generate_palette(n):
+    """Generate n distinct vibrant colors"""
+    colors = []
+    for i in range(n):
+        hue = i / n
+        sat = 0.75 + 0.25 * (i % 3 / 3)
+        light = 0.55 + 0.15 * (i % 5 / 5)
+        r, g, b = colorsys.hls_to_rgb(hue, light, sat)
+        colors.append(f'#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}')
+    return colors
+```
+
+### Schlüssel-Features der 3D HTML
+
+| Feature | Implementierung |
+|---------|----------------|
+| **Auto-Rotation** | `onEngineTick`-Callback rotiert Kamera sinusförmig um Y-Achse |
+| **Node-Grösse** | Basierend auf Degree (Anzahl Verbindungen) |
+| **Community-Farben** | HSL-Palette, 91+ distinct colours |
+| **Kanten-Partikel** | `linkDirectionalParticles: 2` — farbige Teilchen fliessen über Edges |
+| **Hover-Tooltip** | Zeigt Name, Typ, Community |
+| **Klick-Fokus** | Kamera fliegt sanft zum angeklickten Node |
+| **Warm-Mode** | Toggle schaltet auf warme Farbpalette (orange/rot) |
+| **Auto-Rotation Toggle** | An/Aus Button |
+| **Reset-View** | Kamera auf Startposition zurücksetzen |
+
+### Datei-Pfade
+
+```
+D:\jerrys-brain\
+├── graphify-merged\graphify-out\
+│   ├── graph.html           ← 2D vis.js Version (von graphify generiert)
+│   ├── graph-3d.html        ← 🌟 3D Version (vom Agent erstellt)
+│   └── graph.json           ← Rohdaten (NetworkX JSON)
+├── web\
+│   ├── brain.html           ← 2D vis.js (Jerry's Brain)
+│   └── graph-3d.html        ← 🌟 Kopie der 3D Version
+```
+
+### 3D HTML regenerieren
+
+Wenn der Graph aktualisiert wurde (neues `graphify merge` oder neues `cluster-only`), muss die 3D HTML neu gebaut werden:
+
+```python
+# Python-Skript (in execute_code oder direkt):
+# 1. graph.json lesen
+# 2. Nodes/Links konvertieren (Community-Farben + Degree-Grössen)
+# 3. HTML-Template mit 3d-force-graph generieren
+# 4. Nach D:\jerrys-brain\graphify-merged\graphify-out\graph-3d.html schreiben
+# 5. Kopie nach D:\jerrys-brain\web\graph-3d.html
+
+# Schlüssel-Konfiguration der 3d-force-graph Instanz:
+ForceGraph3D()(container)
+    .graphData(graphData)
+    .nodeColor(node => node.color)
+    .nodeVal(node => node.val)
+    .nodeLabel(node => node.label)
+    .linkDirectionalParticles(2)
+    .linkDirectionalParticleWidth(2)
+    .linkDirectionalParticleSpeed(0.008)
+    .linkDirectionalParticleColor(() => '#667eea')
+    .backgroundColor('#0a0a0f')
+    .d3AlphaDecay(0.02)
+    .d3VelocityDecay(0.3)
+    .d3AlphaMin(0.001)
+    .warmupTicks(200)
+    .cooldownTicks(0)  # never stop simulating
+```
+
+Siehe `references/3d-force-graph-visualization.md` für das vollständige HTML-Template mit allen Features.
+
+## Complementary Tool: Graphify (installed June 2026)
+
+Graphify (`graphifyy` on PyPI, 3.7k+ GitHub stars, MIT) is an open-source knowledge graph builder installed as a **complement** to this in-house system. It builds queryable knowledge graphs from code, docs, PDFs, images — using Tree-sitter AST parsing + optional LLM semantic extraction.
+
+### Why Both?
+
+| Aspect | In-House System (this skill) | Graphify |
+|--------|------------------------------|----------|
+| **Data source** | Manual seed scripts (seed_everything.py) | Auto-detect + extract from any folder |
+| **Focus** | Oracle decks, templates, credentials, memory facts | Code structure, project docs, cross-file relationships |
+| **Graph type** | Semantic knowledge graph (manually curated) | AST + semantic extraction (auto-generated) |
+| **Output** | `brain.html` (vis.js, 4-level concentric) | `graph.html` (vis-network, force-directed) |
+| **Query** | NetworkX Python scripts | `graphify query "question"` (BFS/DFS) |
+| **Update freq** | On-demand (build.py) | `graphify update` (incremental, code-only) |
+
+**Both outputs coexist** — `brain.html` under `web/`, Graphify outputs under `<path>/graphify-out/`. Open both in browser to compare.
+
+### How Graphify Works
+
+**Install** (already done — D:/jerrys-brain/labor/graphify-out/ exists):
+```bash
+uv tool install graphifyy[all]          # 149 packages incl. PDF, Office, Video, MCP
+graphify install --platform hermes      # writes SKILL.md to ~/.hermes/skills/graphify/
+```
+
+**Two modes:**
+
+1. **Code-only (0 tokens, rein lokal):** `graphify update <path>` — Uses Tree-sitter only, no LLM. Parses .py/.js/.go/.rs/.ts/.md etc. Outputs `graph.html`, `graph.json`, `GRAPH_REPORT.md` under `<path>/graphify-out/`. The `--update` flag means it re-extracts only changed files.
+
+2. **Full semantic (+LLM tokens):** `graphify <path>` — Adds LLM-powered extraction for docs/PDFs/images. Uses configured API key (GEMINI, ANTHROPIC, OPENAI, DEEPSEEK, etc.). For Scott's jerrys-brain: ~75k-150k tokens one-time (~$0.01-0.03 on DeepSeek), then queries at ~1.7k tokens each (71.5× reduction vs naive reading).
+
+### Token Economics for Semantic Mode
+
+| Step | Tokens | Cost (DeepSeek) |
+|------|--------|:----------------:|
+| One-time build (full jerrys-brain) | ~75k-150k input | ~$0.01-0.03 |
+| Per query (`graphify query "..."`) | ~1,700 | ~$0.0001 |
+| Daily update (`graphify update`) | **0** (code-only) | **$0** |
+
+The 71.5× token reduction means: once built, every question costs ~1.7k tokens instead of reading the entire corpus. Worth the one-time build investment.
+
+### CLI Commands
+
+```bash
+# Build (code-only, 0 tokens)
+graphify update <path>
+
+# Build (full semantic, needs API key)
+graphify <path>                          # or graphify extract <path> --backend deepseek
+graphify <path> --mode deep              # aggressive INFERRED edges
+
+# Query an existing graph
+graphify query "question"                # BFS traversal
+graphify query "question" --budget 1500  # cap at N tokens
+
+# Graph analysis
+graphify path "NodeA" "NodeB"            # shortest path between concepts
+graphify explain "NodeName"              # plain-language explanation
+
+# Incremental update (code-only, 0 tokens)
+graphify update <path>
+
+# Local LLM (future — needs Ollama running locally)
+graphify extract <path> --backend ollama
+
+# Watch mode (auto-rebuild on changes)
+graphify watch <path>
+
+# Export options
+graphify export html                     # default
+graphify export obsidian                 # Obsidian vault
+```
+
+### When to Use Graphify vs In-House System
+
+**Use Graphify for:**
+- First-time structural scan of a new project/codebase
+- Discovering hidden connections between files (surprising connections feature)
+- Quick graph queries without writing Python/NetworkX code
+- Visualizing code architecture (AST call graphs, module dependencies)
+- `graphify path "X" "Y"` — what connects two concepts?
+
+**Use In-House System for:**
+- Jerry's curated knowledge (credentials, memory facts, deck metadata)
+- Manually crafted semantic relationships (Theme→Deck, Color→Template)
+- The 4-level concentric visualisation Scott prefers
+- Dream sessions / connection audits
+
+### Local-Only Setup (Scott's Preference)
+
+Graphify works 100% locally without any API key when using only the `update` command (code-only mode). For PDF/doc semantic extraction without cloud:
+- Option A: Accept the one-time ~$0.03 cost for a full build on a reliable LLM backend.
+  **⚠️ CRITICAL — Pitfalls with DeepSeek backend:**
+  1. **Env var not exported:** Hermes' `api_key_env: DEEPSEEK_API_KEY` config does NOT export the key to subprocess shells — `printenv DEEPSEEK_API_KEY` returns empty even though Hermes itself uses DeepSeek.
+  2. **Key type mismatch:** The key Hermes uses is actually an **OpenRouter key**, not a native DeepSeek API key. Graphify's `--backend deepseek` call to `https://api.deepseek.com` returns **401 Authentication Failed** even when the key is correctly set as an env var.
+  3. **Env var propagation in bash**: When chaining commands (`DEEPSEEK_API_KEY=key cd /path && graphify ...`), the env var only applies to `cd`, not to `graphify`. Must use: `cd /path && DEEPSEEK_API_KEY=key graphify ...` (var on the same command as graphify).
+  → **Solution:** Get a REAL DeepSeek key from https://platform.deepseek.com/api_keys, or use `--backend ollama` with a local Ollama instance.
+- Option B: Use `--backend ollama` with a local Ollama instance (requires Ollama installation)
+- Option C: Skip semantic entirely — `graphify update` still produces a useful code-structure graph at 0 tokens
+
+### ⚠️ Large Corpus Pitfall — Sub-Graph Merge Workaround
+
+`graphify update <path>` or `graphify extract <path>` **hangs silently** on large corpora (>~1000 files). The detect/scan phase produces no stdout output and never completes within reasonable timeouts (300s+). This is reproducible on Windows for D:\jerrys-brain (6,681 files).
+
+**Workaround — build sub-graphs per folder, then merge:**
+
+```bash
+# Step 1: Build per-folder (only folders with code files)
+graphify update D:/jerrys-brain/scripts
+graphify update D:/jerrys-brain/labor
+graphify update D:/jerrys-brain/pinterest-pins
+graphify update D:/jerrys-brain/brain
+graphify update D:/jerrys-brain/web
+graphify update D:/jerrys-brain/material
+# Skip: canva, wallart, 'Instagram Video + Transcribe' (no code)
+
+# Step 2: Merge all sub-graphs into one
+graphify merge-graphs \
+  /d/jerrys-brain/scripts/graphify-out/graph.json \
+  /d/jerrys-brain/labor/graphify-out/graph.json \
+  /d/jerrys-brain/pinterest-pins/graphify-out/graph.json \
+  /d/jerrys-brain/brain/graphify-out/graph.json \
+  /d/jerrys-brain/web/graphify-out/graph.json \
+  /d/jerrys-brain/material/graphify-out/graph.json \
+  --out /d/jerrys-brain/graphify-out/merged-graph.json
+
+# Step 3: Generate HTML + report from merged JSON
+# Create a directory with graph.json + minimal pipeline files
+mkdir -p /d/jerrys-brain/graphify-merged/graphify-out
+cp /d/jerrys-brain/graphify-out/merged-graph.json /d/jerrys-brain/graphify-merged/graph.json
+# Create .graphify_extract.json (same as graph.json for cluster-only)
+cp /d/jerrys-brain/graphify-out/merged-graph.json /d/jerrys-brain/graphify-merged/.graphify_extract.json
+
+# Step 4: Cluster + generate HTML + report
+graphify cluster-only D:/jerrys-brain/graphify-merged \
+  --graph D:/jerrys-brain/graphify-merged/graph.json
+
+# Output: D:/jerrys-brain/graphify-merged/graphify-out/
+# ├── graph.html    ← interactive visualization
+# ├── graph.json    ← full merged graph
+# └── GRAPH_REPORT.md ← analysis report
+```
+
+**Per-folder results from June 2026 session:**
+| Folder | Nodes | Edges | Communities |
+|--------|:-----:|:-----:|:-----------:|
+| pinterest-pins | 602 | 568 | 46 |
+| material | 283 | 281 | 19 |
+| web | 140 | 379 | 13 |
+| scripts | 66 | 67 | 13 |
+| labor | 38 | 33 | 8 |
+| brain | 7 | 6 | 2 |
+| **Total (merged)** | **1,136** | **1,334** | **91** |
+
+**`graphify update` vs `graphify extract` on this system:**
+| Command | Works? | Notes |
+|---------|:------:|-------|
+| `update <small-folder>` | ✅ | Fast, 0 tokens. Output in seconds. |
+| `update <full-corp>` | ❌ | Hangs on detect phase (>300s). Use per-folder. |
+| `extract <path> --backend deepseek` | ❌ | 401 auth — OpenRouter key. |
+| `extract <path>` (no backend) | ❌ | Fails if any doc/pdf/image files exist. |
+| `merge-graphs` | ✅ | Works on merged JSON. Fast. |
+| `cluster-only <path>` | ✅ | Regenerates HTML + report from existing graph.json. |
+
+See `references/graphify-setup.md` for full installation log, 401 auth error details, and recommended two-phase workflow.
+
 
 ## Token Savings
 
