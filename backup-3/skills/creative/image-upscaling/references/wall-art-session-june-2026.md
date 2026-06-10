@@ -17,6 +17,23 @@ Upscayl ist unter `C:\Program Files\Upscayl\` installiert. Das GUI-Programm brin
 - Tile-Size: 512 → `vkAllocateMemory failed` errors
 - Fix: Tile-Size auf 256 geändert → sauberer Durchlauf
 
+## Batch 1 — 5+8 WallArts (erste Session)
+- 5 spirituelle Motive von Drive (Lunar Goddess, Priestess, Chakra, Inner Child, Sacred Geometry)
+- ZIP mit 8 Affirmations-WallArts entdeckt und entpackt
+- Alle 13 upscaled und nach `D:\jerrys-brain\wallart\` kopiert
+
+## Batch 2 — 9 weitere WallArts (zweite Session, 8. Juni)
+- Zweiter Ordner "Spiritual_Wall_Arts" auf Drive entdeckt (ID: `1AviBiNOqaYo82_VxNjM3XBkpAGAZXGdm`)
+- 9 neue Motive: I Am Enough, Trust The Journey, Inner Peace, Divine Feminine, Healing, Radiate Light, Surrender And Receive, Self Worth, I Am Open to Infinite Possibilities
+- Insgesamt **22 WallArts** im Zielordner
+
+## WallArt Watchdog (Cronjob)
+Nach der zweiten Session wurde ein automatischer Watchdog eingerichtet:
+- **Cronjob:** `e4fc6940c3fc`, täglich 07:00, no_agent
+- **Skript:** `wallart-watchdog.py` in Hermes scripts/
+- Prüft beide Drive-Ordner und upscalt neue Bilder automatisch
+- Siehe `references/wallart-watchdog.md` für Details
+
 ## Batch-Durchlauf (5 Bilder)
 - Alle 5 Wall-Art-JPGs von Google Drive heruntergeladen
 - Batch mit `-i <directory>` verarbeitet

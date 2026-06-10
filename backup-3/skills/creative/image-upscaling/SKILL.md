@@ -69,27 +69,44 @@ Verfügbare Modelle (alle 4×):
 
 ## Wall Art Workflow (784×1168 → 3136×4672)
 
-1. Bilder von Google Drive holen (Suche `"*WallArt*.jpg"`)
-2. In Input-Ordner downloaden: `C:\Users\kevin\upscale-wall-art\input\`
+### Manuell
+1. Bilder von Google Drive holen (beide Ordner durchsuchen, siehe Drive → Upscale → Save Pipeline)
+2. In Input-Ordner downloaden: `C:\\Users\\kevin\\upscale-wall-art\\input\\`
 3. Batch-Upscale:
    ```bash
    "/c/Program Files/Upscayl/resources/bin/upscayl-bin.exe" \
-     -i "C:\Users\kevin\upscale-wall-art\input" \
-     -o "C:\Users\kevin\upscale-wall-art\output" \
+     -i "C:\\Users\\kevin\\upscale-wall-art\\input" \
+     -o "C:\\Users\\kevin\\upscale-wall-art\\output" \
      -s 4 -n ultrasharp-4x \
-     -m "C:\Program Files\Upscayl\resources\models" \
+     -m "C:\\Program Files\\Upscayl\\resources\\models" \
      -f jpg -g auto -t 256 -c 95
    ```
-4. Ergebnisse nach `D:\jerrys-brain\wallart\` kopieren
+4. Ergebnisse nach `D:\\jerrys-brain\\wallart\\` kopieren
+
+### Automatisch — WallArt Watchdog (Cronjob)
+Ein no_agent-Cronjob läuft **täglich um 07:00** und macht alles automatisch:
+
+1. Durchsucht BEIDE Drive-Ordner nach JPGs:
+   - `Etsy_Spirituelle_WallArt_2026` (ID: `1WISTyX0L9XO7qqjGlcL_0ytwvcDPduvM`)
+   - `Spiritual_Wall_Arts` (ID: `1AviBiNOqaYo82_VxNjM3XBkpAGAZXGdm`)
+2. Vergleicht Dateinamen mit lokalen Dateien in `D:\\jerrys-brain\\wallart\\`
+3. Nichts Neues → stille (keine Benachrichtigung)
+4. Neue Bilder gefunden → Download → 4× Upscale → Kopieren → Benachrichtigung
+
+**Cronjob-ID:** `e4fc6940c3fc` (no_agent=true, script: `wallart-watchdog.py`)
+**Skript:** `C:\\Users\\kevin\\AppData\\Local\\hermes\\scripts\\wallart-watchdog.py`
+**Workflow-Doku:** `D:\\jerrys-brain\\data\\second_brain\\wallart-workflow.md`
 
 ## Drive → Upscale → Save Pipeline
 
 Für "hol die Wall Art von Drive" Workflow:
-1. `python google_api.py drive search "*WallArt*.jpg" --max 10`
-2. Jedes Bild downloaden: `drive download <ID> --output <input-path>`
-3. Batch-Upscale (s.o.)
-4. Nach `D:\jerrys-brain\wallart\` verschieben
-5. Siehe `references/wall-art-session-june-2026.md` für das detaillierte Session-Protokoll
+1. Beide Drive-Ordner per Parent-ID durchsuchen: `drive search "'<FOLDER_ID>' in parents" --raw-query --max 30`
+2. Deduplizieren anhand des Dateinamens
+3. Dateien mit lokalem Bestand in `D:\\jerrys-brain\\wallart\\` vergleichen — nur neue runterladen
+4. Jedes neue Bild downloaden: `drive download <ID> --output <input-path>/<name>`
+5. Batch-Upscale (s.o.)
+6. Nach `D:\\jerrys-brain\\wallart\\` kopieren
+7. Siehe `references/wall-art-session-june-2026.md` und `references/wallart-watchdog.md`
 
 ## Cost
 - **0€** — 100% lokal

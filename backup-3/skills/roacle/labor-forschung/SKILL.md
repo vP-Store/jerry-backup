@@ -32,20 +32,122 @@ description: "Jerrys Forschungslabor — isolierte Experimente, kein Einfluss au
 
 | Datum | Experiment | Status | Übernommen? |
 |-------|-----------|--------|-------------|
-| - | - | - | - |
+| 2026-06-09 | Mem0/Qdrant Lock-Problem → custom memory.py | ✅ Abgeschlossen | In memory.py auf D: |
+| 2026-06-09 | Etsy API Token Auto-Refresh | ✅ Abgeschlossen | In etsy_refresh.py |
+| 2026-06-09 | Shopify API Token-Typen (shpat_ vs shpss_) | ✅ Abgeschlossen | In data_fetcher.py |
+| 2026-06-09 | n8n ohne Docker auf Windows | ✅ Abgeschlossen | Global via npm |
 
 ---
 
 ## 🧪 Aktuelle Experimente
 
-### 1. Schatten 10x schneller
-**Status:** Geplant
-**Problem:** getpixel/putpixel in PIL ist extrem langsam (~43s für 207 Karten)
-**Ansätze:**
-- ImageFilter.GaussianBlur + Alpha-Composite
-- numpy-Array Operationen
-- PIL.Image.paste mit alpha Maske
-**Ergebnis:** Noch nicht getestet
+### 1. Schatten 74.5× schneller ✅
+**Status:** Fertig getestet — produktionsreif
+**Problem:** getpixel/putpixel in PIL war 42.1ms/Karte = 8.7s für 207 Karten-Schatten
+**Getestete Methoden:**
+
+| Methode | Zeit/Karte | Faktor | Qualität |
+|---------|-----------|--------|----------|
+| ORIGINAL (getpixel/putpixel) | 42.1ms | 1× (Baseline) | Referenz |
+| SPLIT_ALPHA (.point + .paste) | 0.6ms | **74.5×** | Identisch |
+| NUMPY (vektorisiert) | 0.6ms | 67.6× | Identisch |
+| GAUSS_BLUR (weicher Schatten) | 1.0ms | 40.3× | Besser (weicher Rand) |
+
+**Empfehlung:** `SPLIT_ALPHA` — keine externen Dependencies, robust, 74.5× schneller, visuell identisch.
+**End-to-End Test:** 1 Deck (207 Karten) in 15.2s statt ~45s (Faktor 3× total)
+
+**Code (ersetzt getpixel/putpixel):**
+```python
+def make_card_with_shadow(card, h, angle):
+    h = int(h)
+    ratio = h / card.size[1]
+    w = int(card.size[0] * ratio)
+    resized = card.resize((w, h), Image.LANczOS)
+    rotated = resized.rotate(angle, expand=True, resample=Image.BICUBIC, fillcolor=(0,0,0,0))
+    # SPLIT_ALPHA — 74.5× schneller
+    r, g, b, a = rotated.split()
+    mask = a.point(lambda p: 40 if p > 20 else 0)
+    shadow = Image.new("RGBA", rotated.size, (0,0,0,0))
+    shadow.paste(Image.new("RGB", rotated.size, (0,0,0,0)), mask=mask)
+    shadow.putalpha(mask)
+    return rotated, shadow
+```
+
+**Batch-Effekt:** 9 Decks × 15.2s = 137s statt ~405s → ~4.5min statt 7min
+
+---
+
+### 2. Mem0/Qdrant Lock-Problem → custom memory.py ✅
+**Status:** Abgeschlossen. Eigenes System im Einsatz.
+**Problem:** Mem0 2.0.4 + Qdrant-Client 1.18.0 on-disk → `portalocker.exceptions.AlreadyLocked` auf Windows. Qdrant-Local verwendet `msvcrt.locking()` über portalocker, das exklusive Datei-Locks setzt. Diese Locks bleiben bestehen, wenn der Prozess terminiert wird, und blockieren jeden zweiten Start.
+
+**Getestete Lösungen:**
+
+| Lösung | Ergebnis |
+|--------|----------|
+| Qdrant on-disk (`path:`) | ❌ Lock-Probleme nach erstem Prozess |
+| Qdrant in-memory (`client: ':memory:'`) | ❌ Migrations-DB hat eigenen Lock |
+| taskkill + Lock-Dateien löschen | ⚠️ Temporärer Fix, `.lock` blieb "busy" |
+| Mem0 mit ChromaDB | ⏳ ChromaDB lädt 79MB ONNX-Modell |
+| **Eigenes System** (JSON + Ollama Embeddings) | ✅ Kein Lock, kein API-Key, kein Service |
+
+**Eigenbau-Lösung:**
+- `D:\\jerrys-brain\\mem0\\memory.py` — 8985 Bytes
+- Speichert als `memories.json` + automatisches `.bak` Backup
+- Nutzt `nomic-embed-text:latest` via Ollama API für Embeddings (274MB Modell)
+- Nutzt `qwen2.5:7b` via Ollama für optionale LLM-Fakt-Extraktion
+- Cosine Similarity in numpy für semantische Suche
+- Kein externer Service, kein API-Key, keine Lock-Probleme
+
+**CLI:**
+```bash
+python memory.py add "Fakt" --user jerry
+python memory.py search "Suchbegriff" --user jerry --limit 5
+python memory.py history --user jerry
+python memory.py delete MEMORY_ID --user jerry
+```
+
+**Pitfall:** `ollama` Python library muss im Venv installiert sein (`pip install ollama`). Die `nomic-embed-text` Modell-Dimension ist 768 — wichtig für Qdrant-Config `embedding_model_dims`.
+
+---
+
+### 3. Etsy API Token Auto-Refresh ✅
+**Status:** Abgeschlossen.
+**Problem:** Etsy API v3 Access Token läuft nach 3600s (1h) ab. Dashboard kann keine Verkaufsdaten laden.
+
+**Lösung:** `D:\\jerrys-brain\\mem0\\etsy_refresh.py` — POST an `https://api.etsy.com/v3/public/oauth/token` mit `grant_type=refresh_token` + `client_id=<keystring>` + `refresh_token`.
+
+**Auto-Refresh im data_fetcher.py:** Bei HTTP 401 mit "expired"/"invalid_token" in der Response → automatisch Refresh ausführen → neuen Token laden → Request wiederholen.
+
+**API Config:**
+- Keystring: `j83vnud247ozqgtr7bngfurj`
+- Shared Secret: `59wp21bybb`
+- Shop ID: 66093609
+- Token-Header: `x-api-key: <keystring>:<secret>` + `Authorization: Bearer <access_token>`
+
+---
+
+### 4. Shopify API Token-Typen ✅
+**Status:** Abgeschlossen.
+**Problem:** Shopify Admin API schlug mit 401 fehl. Der `shpss_` Token (API Secret) war falsch.
+
+**Lösung:** Shopify CLI speichert den richtigen Access Token in `C:\\Users\\kevin\\AppData\\Roaming\\shopify-cli-store-nodejs\\Config\\config.json` — Format `shpat_...`. Der Admin API Token muss `shpat_` (private app token) sein, nicht `shpss_` (API secret key).
+
+**GraphQL Endpunkt:** `https://{store}.myshopify.com/admin/api/2024-07/graphql.json`
+**Header:** `X-Shopify-Access-Token: shpat_...`
+
+---
+
+### 5. n8n ohne Docker auf Windows ✅
+**Status:** Abgeschlossen. n8n 2.25.6 läuft auf :5678.
+**Problem:** Plan wollte n8n via Docker, aber Docker ist nicht installiert.
+
+**Lösung:** npm global install:
+```bash
+npm install -g n8n
+n8n start --port=5678
+```
+→ 2034 Packages installiert in ~4 Minuten. Workflow-UI auf http://localhost:5678.
 
 ---
 

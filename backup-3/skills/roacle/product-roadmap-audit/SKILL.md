@@ -113,6 +113,12 @@ prüft: `< 6 v5 PDFs in ffc/ = incomplete → rebuild`. Vertraue nicht auf alte 
 - PRD-035 bis PRD-047: v3 Existing (müssen neugebaut werden)
 - PRD-048 bis PRD-050: Planned
 
+## Verwandte Skills
+
+- **`etsy-market-research`** — Für Etsy-spezifische Produktrecherche, Pricing-Strategie, und den Etsy Product Master (Oracle Decks + Affirmation Cards + Workbooks + eBooks)
+- **`etsy-draft-listing-automation`** — Für den technischen Etsy API Draft-Workflow (Token-Refresh, Listing-Erstellung)
+- **`affirmation-deck-generator`** — Für den Bau von Affirmation Decks (52 Karten, A5+A4 PDFs)
+
 ## Pitfalls
 
 ⚠️ **python3 != python** — Das Hermes-Venv (`python`) hat kein openpyxl. Verwende `python3` (WindowsApps 3.14) für xlsx-Operationen.
@@ -122,3 +128,5 @@ prüft: `< 6 v5 PDFs in ffc/ = incomplete → rebuild`. Vertraue nicht auf alte 
 ⚠️ **Alte xlsx ignorieren** — `Roacle_Product_Inventory.xlsx` im Rick Sanchez Root ist Stand 02.06.2026 und NICHT aktuell. Nicht als Datenquelle verwenden.
 
 ⚠️ **Keine Doppel-Einträge** — Manche Decks existieren in mehreren Quellen (z.B. "The Shadow Self Healing Oracle" = anger-resentment-system + fertig für claude). Einmal eintragen, Status "Ready".
+
+⚠️ **Nicht mit Etsy-Master verwechseln** — Diese Roadmap ist für Roacle Oracle Decks (auf dem Dateisystem). Der Etsy Product Master (`vpdeDigital_FINAL_Master.xlsx`) ist ein separates Dokument unter `Etsy Master/` und deckt die Etsy-Listings + Affirmation Cards + Workbooks + eBooks ab.

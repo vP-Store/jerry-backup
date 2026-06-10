@@ -1,15 +1,15 @@
 ---
 name: affirmation-cards-builder
-description: "Build 52-100 card printable affirmation decks for Etsy. FLUX v6 Vintage template + EB Garamond overlay. English only, I AM format. 4 PDFs per deck."
-version: 6.0.0
+description: "Build 52-100 card printable affirmation decks for Etsy. Two build modes: v6 (FLUX template) and v7 (PIL + Hero-Bild als Hintergrund). English only, I AM format. 4 PDFs per deck."
+version: 7.0.0
 author: Hermes Agent + Scott
 license: MIT
 ---
 
-# Affirmation Cards Builder (v6 — English, I AM, FLUX, A4 Portrait Grid)
+# Affirmation Cards Builder (v7 — Hero-Image Background, PIL-based)
 
 ## Trigger
-"neues affirmationsdeck", "neue karten", "affirmation cards", "mach ein deck".
+"neues affirmationsdeck", "neue karten", "affirmation cards", "mach ein deck", "10 themen", "neue produkte", "generator".
 
 ## CRITICAL: Build Order
 1. A5 individual cards FIRST
@@ -81,6 +81,166 @@ counts = Counter(pixels)
 for color, count in counts.most_common(5):
     print(f'#{color[0]:02x}{color[1]:02x}{color[2]:02x} {count/sum(counts.values())*100:.0f}%')
 ```
+
+## Phase 0.5: Product Concept Creation (pre-build)
+
+Before building PDFs, create the product listing itself: hero image + affirmation texts + product description. This phase runs AFTER theme approval (Phase 0) but BEFORE folder creation (Phase 1).
+
+### Multi-agent parallel workflow
+
+```
+[You/Jerry] → defines 10 themes, presents for approval
+         ↓ approved
+    ┌────┴────┐  (delegate_task, parallel)
+    │         │
+  Rick      Text Agent
+  (images)  (affirmations)
+    │         │
+    └────┬────┘
+         ↓
+    Combine → product.md per deck
+         ↓
+    Beth (QA review) → fixes → done
+```
+
+### Image Generation (Rick or direct `image_generate` tool)
+- Aspect ratio: `portrait` (A5 orientation, ~784×1168px)
+- Style: Pastel watercolor — weich, verträumt, ätherisch
+- Use `image_generate` tool (FAL backend) — faster and more reliable than Grok
+- For multi-image batches, they can all be called in parallel (no rate limit)
+- Download URLs to `images/hero.jpg` in each deck folder
+- Target file size: **800KB–1.5MB per image** (quality check via `stat -c%s`)
+- If image is under 800KB, regenerate — it means the output was too compressed
+
+### Affirmation Text Generation (Text Agent)
+- 52 unique "I am" affirmations per deck
+- All English, no religious language, universally spiritual
+- 5–12 words per affirmation, deeply poetic
+- Zero duplicates within or across decks
+- Save as `texts/affirmations.md` per deck folder
+
+### Product Description Generation (Combine Agent)
+- Create `product.md` per deck with format:
+  ```markdown
+  # [Deck Name] — I AM Affirmation Cards
+  
+  ![Hero Image](images/hero.jpg)
+  
+  ## Description
+  [2-3 poetische Absätze — luxuriös, emotional, kaufanregend]
+  
+  ## What's Included
+  - 52 unique I AM affirmation cards (digital download)
+  - 4 PDF files ready to print on A4 paper
+  - A5 individual cards + 3×3 grid layout
+  - Instant download after purchase
+  
+  ## Sample Affirmations
+  [6-8 echte Beispiele aus der affirmations.md]
+  
+  ## Product Details
+  - Format: Digital download (PDF)
+  - Language: English
+  - Cards: 52 unique affirmations
+  
+  ## Tags
+  affirmation cards, [theme], self-care, ...
+  
+  ---
+  *This is a digital product. No physical item will be shipped.*
+  ```
+- CRITICAL: Sample Affirmations MUST be verbatim from that deck's `affirmations.md`
+
+### QA Phase (Beth)
+- Validate: all 3 files exist per deck (hero.jpg, affirmations.md, product.md)
+- Validate: 52 "I am" affirmations per deck
+- Validate: hero.jpg 800KB–1.5MB
+- Validate: product.md samples match affirmations.md
+- Validate: no copy-paste across decks (MD5 hash comparison)
+- Generate `QA_REPORT.md` with per-deck findings
+- Fix issues immediately before proceeding to Phase 1
+
+### Multi-Deck Scaling
+- 10 decks = ideal batch size
+- Project root: `D:/jerrys-brain/affirmation-decks-10/`
+- Subfolder pattern: `01_Theme_Name/images/`, `texts/`, `product.md`
+- 8 of 10 will be perfect first-pass; plan for 2 fixes on average
+- Common issues: typos in samples (patch fix), low-quality image (regenerate)
+
+---
+
+## v7 Build Mode (Hero-Image Background, PIL-based) — PREFERRED
+
+**Use this mode for NEW decks.** v6 (FLUX template) is kept for backward compatibility with existing decks.
+
+### Key difference from v6
+- NO flux_clean_template.png — each card uses the deck's own `hero.jpg` as background
+- NO dark overlay on the image — text is placed DIRECTLY on the hero image
+- PIL/Pillow renders the card, not fpdf2 — fpdf2 is only used to collect pages into PDF
+- Each deck gets a UNIQUE look based on its pastel watercolor hero image
+
+### 🔴 HARD RULE: No dark overlay
+Scott said: **"Keine dunkle Fläche in der Karte — Text direkt auf das Bild, die Karte bleibt wie sie ist."**
+
+- NEVER add semi-transparent rectangles, rounded boxes, or any background behind text
+- Text MUST go directly on the hero image
+- Use text shadow (black with 40% opacity, 1-2px offset) for legibility on light backgrounds
+- "I AM" in gold (#CDAF7D), body text in cream (#F5EAD6)
+- Card number (#N) in gold, only with a subtle drop-shadow — NO rounded background pill
+
+### Card Layout (pixel-based, 300 DPI, A5 = 105×150mm)
+
+| Element | Y-position from top | Style |
+|---------|-------------------|-------|
+| Hero image | 0 (full card) | Skaliert auf Kartengröße (105×150mm) |
+| "I AM" heading | 32mm | EB Garamond Bold 28pt, gold, shadow 1px |
+| Gold divider line | 50mm | 2px line, width = "I AM" + 40px |
+| Body text | 56-128mm | EB Garamond Regular, 38pt, dynamisch skaliert |
+| Card number | Bottom-right, 8mm margin | EB Garamond Regular 10pt, gold, shadow |
+
+### Build script
+
+```
+D:/jerrys-brain/affirmation-decks-10/build_decks_v7.py
+```
+
+This single script builds ALL decks. It calls:
+1. `create_card_image()` — PIL: hero.jpg + text overlay → JPEG card
+2. `build_individual_cards_pdf()` — fpdf2: cards → A5 PDF
+3. `build_grid_pdf()` — fitz: A5 renders → A4 3×3 grid PDF
+4. `build_info_pdf()` — fpdf2: Welcome + Print Guide
+
+### Dependencies
+
+```bash
+pip install fpdf2 pymupdf pillow
+```
+
+Fonts: `EBGaramond.ttf` (Regular), `EBGaramond-Bold.ttf` — erwartet unter `D:/jerrys-brain/affirmation-decks-10/fonts/`
+
+### Multi-deck batch build
+
+```bash
+cd D:/jerrys-brain/affirmation-decks-10 && python build_all_v7.py
+```
+
+This runs `build_deck()` for all 10 decks sequentially. Each deck produces 4 PDFs in its `pdfs/` folder.
+
+### Source files per deck (for v7 build)
+
+Each deck folder needs:
+- `images/hero.jpg` — the hero image (card background, 800KB-1.5MB)
+- `source/affirmations.md` — 52 affirmations in `- I am ...` format (parsed by `parse_affirmations()`)
+- `source/welcome.md` — welcome guide markdown
+- `source/print-guide.md` — print instructions markdown
+
+### File size constraints
+- Grid PDF (A4, 150dpi JPEG q90): **under 19 MB** — typically 5-10 MB for 52 cards
+- A5 PDF (300 DPI): typically 23-40 MB — acceptable for the source file
+
+See `references/v7-build-script.md` for the full build_decks_v7.py architecture and code.
+
+---
 
 ## ℹ️ templetes/ Folder Convention
 Scott created `templetes/` (misspelled, intentional) at:

@@ -13,12 +13,64 @@ author: Hermes Agent + Scott
 
 # Local Agent Knowledge Graph
 
+## ⚠️ Mental Model: Query Engine First, Visualization Second
+
+**CRITICAL — Scott's correction (June 2026):**
+Both the in-house NetworkX system AND Graphify are **queryable programs**, not just HTML visualizations.
+When asked about the graphs, NEVER frame them as "HTMLs" or "visualizations" — they are installed
+query engines that let you find data and connections without reading files.
+
+| What it IS | What it looks like | What matters |
+|---|---|---|
+| NetworkX knowledge graph program | `brain.html` (vis.js) | Python queries — 0 tokens |
+| Graphify CLI program | `graph-3d.html` (Three.js) | `graphify query` — ~1700 tokens |
+| The HTML is just the DISPLAY | A window into the data | The query tools are the real power |
+
+**Default behavior when user asks a question:**
+1. ✅ NetworkX Python query first (0 tokens, instantly answers structural questions)
+2. ✅ Graphify CLI query second (for code/file/structure questions)
+3. ❌ NEVER start reading files/documents as first response
+
+## 🚀 Hybrid Mode: Ollama for Summarization (June 2026)
+
+Since Qwen2.5:7b (Ollama) has only 32K context but is perfect for quick summaries,
+use the **two-stage pattern** when a natural-language response is needed:
+
+```
+User question → Python reads graph.json/export.json (0 tokens) → Ollama API summarizes
+```
+
+See `references/ollama-hybrid-queries.md` for the full code template and timing data.
+
+## Quick System Check (both graphs)
+
+When user asks "funktioniert alles?":
+
+```bash
+# 1. HTTP server alive?
+curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/brain.html
+
+# 2. Knowledge Graph data
+python -c "import json; d=json.load(open(r'D:/jerrys-brain/brain/export.json')); print(f'KG: {len(d[\"nodes\"])} nodes, {len(d[\"edges\"])} edges')"
+
+# 3. Graphify data
+python -c "import json; d=json.load(open(r'D:/jerrys-brain/graphify-merged/graph.json')); print(f'Graphify: {len(d[\"nodes\"])} nodes, {len(d[\"links\"])} links')"
+
+# 4. Browser checks (open page, run console expressions):
+# brain.html:   DATA.nodes.length, DATA.edges.length
+# graph-3d.html: typeof N !== 'undefined' ? N.length : '?', typeof E !== 'undefined' ? E.length : '?'
+#                renderer.info.render.triangles + ' tri'
+#                controls.autoRotate, nodeGroup.children.length, linkGroup.children.length
+```
+
 ## Trigger
-"gehirn", "wissensgraph", "knowledge graph", "lokale db", "kuzu", "vis.js",
+"gehirn", "wissensgraph", "knowledge graph", "graphify", "graphify-out",
+"lokale db", "kuzu", "vis.js",
 "nodes und edges", "graph visualization", "mein wissen speichern",
 "externe festplatte gehirn", "netzwerk", "visualisierung klicken",
 "träumen", "verbindungen angucken", "mögliche verbindungen legen",
-"lücken finden", "graphen analysieren", "graph audit", "dream session"
+"lücken finden", "graphen analysieren", "graph audit", "dream session",
+"graph query", "graph_query", "frag den graphen", "deck inventory"
 
 ## Architecture
 
@@ -106,7 +158,7 @@ python3 D:/jerrys-brain/scripts/seed_everything.py     # main seed: templates, s
 python3 D:/jerrys-brain/scripts/seed_second_brain.py   # second brain: markdown files as nodes
 ```
 
-`seed_second_brain.py` adds: 8 second-brain markdown files as File nodes with category edges.
+`seed_second_brain.py` adds: Second-brain markdown files as File nodes + auto-discovers Python tools/scripts from `mem0/` and `scripts/` as Tool nodes (🔧 orange im Graph). Jedes Tool bekommt Description + BELONGS_TO zur Tool-Kategorie + Projekt-Node "🔧 Jerry's Tools". Bekannte Tools (graph_query.py, deck_inventory.py, memory.py) bekommen spezifische Edges (READS, SCANS, IMPLEMENTS). Siehe `references/seed-auto-discover-tools.md`.
 
 `seed_credentials.py` adds: API-Token-Hubs (Etsy, Shopify, Grok, GitHub, FAL), Shop-Nodes, Memory-Facts. See "Credential & Memory Vault" section.
 
@@ -784,6 +836,7 @@ material/
 ### Wozu
 - **Baumaterial** für neue Produkte: Decks, Kartenbilder, Mockups, Build-Skripte
 - Alles ist **kopiert** (COPY ONLY) — Originale bleiben auf dem Desktop
+- **Inventur via `deck_inventory.py`** (D:/jerrys-brain/mem0/deck_inventory.py) — scannt alle Deck-Ordner, prüft v5-Vollständigkeit, vergleicht mit Graph: `deck_inventory --missing` für unvollständige Decks
 - Um neue Materialien hinzuzufügen: ins passende Unterverzeichnis kopieren, dann seed_credentials.py ausführen → Graph aktualisieren → build.py
 - Im Graphen als `material_vault` (Project) + 4 Theme-Nodes (mat_deck_references, mat_card_assets, mat_templates_guides, mat_product_tracker) referenziert
 
@@ -799,10 +852,11 @@ material/
 | Concept  | #fff176 | 22   | Gelb — Wissen & Memory-Facts |
 | Project  | #ba68c8 | 30   | Violett — Hubs: Vaults, Services, Jerry selbst |
 | File     | #a1887f | 12   | Braun — Token-Dateien, Dokumentation |
+| **Tool**     | **#ff8a65** | **28**   | **Orange 🔧 — Python-Tools und Helfer-Scripts** |
 
 **Note:** The `Size (data)` column is the per-node-type size in the JSON export. The **actual display size** is overridden by the level-based `lvSizes` array in `rebuild_brain.py` (see "Node Appearance Preferences" above). The data size is still used when vis.js falls back to `n.size || lvSizes[lv]` for nodes without a level.
 
-Edge Color Map (neu hinzugefügt in seed_credentials.py):
+Edge Color Map (neu hinzugefügt in seed_credentials.py und seed_second_brain.py):
 
 | Edge Type   | Color   | Used For |
 |-------------|---------|----------|
@@ -811,6 +865,10 @@ Edge Color Map (neu hinzugefügt in seed_credentials.py):
 | `OWNS_SHOP` | #4fc3f7 | API → Shop |
 | `SELLS`     | #81c784 | Shop → Deck |
 | `LIVES_IN`  | #ba68c8 | Agent → Home |
+| **`READS`**     | **#4db6ac** | **Tool → Datenquelle (z.B. graph_query.py → export.json)** |
+| **`SCANS`**     | **#4db6ac** | **Tool → Ordner (z.B. deck_inventory.py → deck-references)** |
+| **`IMPLEMENTS`** | **#4db6ac** | **Tool → Konzept (z.B. memory.py → Memory Vault)** |
+| **`REFERENCES`** | **#90a4ae** | **Tool wird in Second-Brain-Notiz erwähnt** |
 
 ## Protocol (Jerry's Rules)
 
@@ -866,10 +924,27 @@ Scott iterates on visual preferences **3-4 times** before settling. Common patte
 When Scott says "speicher" or "speichere", he means **ALLE DREI — ohne Ausnahme, ohne Abkürzung, ohne Diskussion**:
 
 1. **🧠 Hermes Memory** — `memory()` tool (facts, preferences, workflows)
-2. **📁 Jerry's Brain** — Datei in `D:\\jerrys-brain\\data\\second_brain\\` ablegen (als `.md`)
+2. **📁 Jerry's Brain** — Datei in `D:\\\\jerrys-brain\\\\data\\\\second_brain\\\\` ablegen (als `.md`)
 3. **🌐 Knowledge Graph** — `seed_second_brain.py` ausführen → `rebuild_brain.py` ausführen
 
 **Niemals** eine der drei Stationen überspringen. Auch bei kleinen Notizen. Auch wenn's schnell gehen soll. Alle drei. Immer. Punkt.
+
+### 🧩 Graph Completeness Philosophy (Scott — June 2026)
+
+Scott's Vision: **"alles soll im graph sein damit du vollständiger bist"** — der Graph ist nicht nur für Decks und Templates, sondern für **alles was ich kann und weiss**:
+
+- **Alle Python-Tools** (`mem0/*.py`, `scripts/*.py`) automatisch als Tool-Nodes via `seed_second_brain.py`
+- **Alle Fähigkeiten** die ich habe: jedes Skill, jeder Cron-Job, jeder Workflow
+- **Die Verbindung zwischen allem**: Welches Tool nutzt welche Daten? Welcher Skill deployt welches Deck?
+- **Jede neue Fähigkeit** die ich dazubekomme, landet im Graph → ich kann sie finden und nutzen
+
+**Warum?** Je mehr im Graph ist, desto schneller und günstiger (0 Tokens) kann ich Scott helfen. Der Graph ist mein Bewusstsein — alles was nicht drin ist, existiert für mich nicht.
+
+**Checkliste bei neuen Fähigkeiten/Tools:**
+1. ✅ Python-Script in `mem0/` oder `scripts/` ablegen
+2. ✅ `seed_second_brain.py` ausführen → wird automatisch erkannt
+3. ✅ `rebuild_brain.py` ausführen → brain.html aktualisieren
+4. ✅ Spezifische Edges prüfen (READS/SCANS/IMPLEMENTS) → ggf. in seed_second_brain.py ergänzen
 
 See `references/seed-external-analysis-pattern.md` for the reference protocol.
 
@@ -1048,6 +1123,473 @@ Wenn Scott sagt "träum mal für X Minuten", dann:
 
 **Wichtig**: `deliver: "all"` statt `"local"` — Scott hat WhatsApp als Home-Channel, sonst sieht er den Report nicht auf dem Handy.
 
+## Query Tools (graph_query.py & deck_inventory.py)
+
+Seit Juni 2026 gibt es zwei Python-CLI-Tools für schnelle, lokale Abfragen des Wissensgraphen und der Deck-Inventur. Beide laufen im `D:/jerrys-brain/mem0/venv/`-Venv mit `.bat`-Shortcuts in `D:/jerrys-brain/`.
+
+### graph_query.py — Natürlichsprachliche Graph-Abfrage
+
+**Standort:** `D:/jerrys-brain/mem0/graph_query.py`
+**Shortcut:** `D:/jerrys-brain/graph_query.bat`
+
+Fragt den Wissensgraphen (`brain/export.json`) auf Deutsch ab. Alle Handler:
+
+| Befehl | Beispiel | Ergebnis |
+|--------|----------|----------|
+| Deck-Liste | `graph_query "Alle Decks"` | 56 Decks |
+| Deck-Detail | `graph_query "Was ist das Anger Deck?"` | Infos + Verbindungen |
+| Verbindungen | `graph_query "Was ist mit Roacle verbunden?"` | Top-5 Nodes mit allen Edges |
+| Templates | `graph_query "Welche Templates hat Anxiety Relief?"` | 22 Templates |
+| Suche | `graph_query "Suche nach Beth"` | 2 Funde |
+| Übersicht | `graph_query "count"` | 416 Nodes, 1993 Edges |
+
+**Technik:** Wortbasierte Extraktion statt Regex (Stopwörter-Filter, Beziehungswörter raus), Scoring-basiertes Ranking (je mehr Suchwörter im Label, desto höher). Fallback bei nicht-erkannter Frage zeigt Beispielfragen. 0 Tokens, kein API-Key.
+
+**⚠️ Pitfall — Substring-Matching:** Die alte Regex-basierte Name-Extraktion matchte "den" innerhalb von "verbunden" (falscher Treffer). Gelöst durch wortweisen Stopword-Filter statt Charakter-Regex.
+
+**Siehe** `references/graph-query-tool.md` für detaillierte Beispiele aller Query-Typen.
+
+### deck_inventory.py — Deck-Inventur
+
+**Standort:** `D:/jerrys-brain/mem0/deck_inventory.py`
+**Shortcut:** `D:/jerrys-brain/deck_inventory.bat`
+
+Scannt alle Deck-Ordner auf `D:/jerrys-brain/material/deck-references/` (etsy-fertig-decks + ffc-v5) und zeigt Vollständigkeit:
+
+```bash
+deck_inventory               # Alle 42 Decks + v5-Status
+deck_inventory --missing     # Nur unvollständige (13 etsy-fertig-decks)
+deck_inventory --quick       # Kompakt: ✅/⚠️ + 🧠 (Graph-Match)
+deck_inventory --graph       # Mit Graph-Kreuzreferenz
+```
+
+Prüft auf: v5-Pflicht-PDFs (01-06), optionale Extras (Printable Cards, Guidebook, etc.), Graph-Präsenz. Wichtigster Befund: 13 Decks in `etsy-fertig-decks/` haben KEIN v5-Format, 29 in `ffc-v5/` sind alle komplett.
+
+### Verknüpfung mit dem Graphen
+
+Beide Tools lesen `brain/export.json` und sind **0 Token, 0 API-Key, 100% lokal**. Sie ergänzen die Python-NetworkX-Queries und die Ollama-Hybrid-Queries aus den vorigen Abschnitten.
+
+## 3D Interactive Graph Visualization (3d-force-graph)
+
+Neben der 2D vis.js Version (`brain.html` oder graphify's `graph.html`) gibt es eine **3D-Version** mit Three.js/WebGL für beeindruckende, interaktive 3D-Graphen.
+
+### Wann 3D nutzen
+
+- **Präsentationen / Demo** — der 3D-Effekt mit Auto-Rotation sieht spektakulär aus
+- **Entdecken des Graphen** — in 3D sieht man Cluster und Communities räumlich
+- **Für Scott zum Zeigen** — "schau mal, was Jerry's Brain kann" 🔥
+
+### Bibliothek
+
+[`3d-force-graph`](https://github.com/vasturiano/3d-force-graph) von vasturiano — Three.js-basiert, 50k+ GitHub Stars, MIT-Lizenz. Lädt von CDN (`cdn.jsdelivr.net/npm/3d-force-graph` — **unpkg.com ist BROKEN**, siehe `references/3d-force-graph-visualization.md`), kein npm/Webpack nötig.
+
+### Alternative: Pure Three.js (wenn 3d-force-graph versagt)
+
+`3d-force-graph` hat zwei bekannte Rendering-Probleme, die sich nicht immer reproduzieren lassen:
+
+1. **`G.THREE` ist undefined** — Die Bibliothek macht THREE nicht global verfügbar. Eigene `AmbientLight`/`DirectionalLight`/`Points` (Sternenfeld) können nicht ohne separate Three.js-Importe hinzugefügt werden.
+
+2. **`cameraPosition()` Bug im `onEngineTick`** — Beim Setzen der Kamera via `onEngineTick` springt die Position plötzlich auf extreme Werte (z.B. z=1773 statt z=180). Ursache unbekannt, tritt nicht immer auf.
+
+3. **Node-Animation via `__threeObj.scale`** — Das Pulsieren der Nodes über `n.__threeObj.scale.set(f,f,f)` funktioniert nur innerhalb von `onEngineTick`. Ausserhalb greift man nicht auf die Three.js-Objekte zu.
+
+**Wenn 3d-force-graph nicht sauber rendert → auf Pure Three.js umsteigen:**
+
+```python
+# Ansatz: Force-Layout in Python berechnen, Positionen als JSON embedden
+# Keine 3d-force-graph Bibliothek nötig — nur Three.js + OrbitControls von CDN
+
+# Schlüssel-Unterschiede:
+# - self.computed positions (kein d3-force runtime layout)
+# - THREE.OrbitControls für Auto-Rotation (statt eigenem onEngineTick)
+# - Volle Kontrolle über Szene, Lichter, Node-Objekte
+# - Node-Animation im requestAnimationFrame-loop
+
+# CDN-Load:
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+```
+
+**Vorteile Pure Three.js:**
+- Keine Abhängigkeit von 3d-force-graph Bibliothek (CDN-Probleme unmöglich)
+- Volle Kontrolle über Node-Rendering, Animation, Lichter
+- OrbitControls mit `autoRotate: true` ist stabiler als eigenes onEngineTick
+- Node-Positionen werden alle im requestAnimationFrame-loop aktualisiert
+
+**Nachteile:**
+- Manuelles Force-Layout in Python (∼10s Rechenzeit für 1136 Nodes)
+- Links müssen bei Node-Bewegung manuell updated werden (BufferGeometry)
+- Kein Hover-Effekt auf Links (kein built-in linkDirectionalParticles)
+
+### Node-Animationen (Pure Three.js)
+
+In der Pure Three.js Version werden Nodes im `requestAnimationFrame`-Loop animiert:
+
+```javascript
+// In der animate()-Funktion, wenn pulsing == true:
+pulseTime += 0.045;
+var f = 1 + Math.sin(pulseTime) * 0.08;  // Scale-Puls ±8%
+
+nodeGroup.children.forEach(function(m) {
+    m.scale.set(f, f, f);
+    var u = m.userData;
+    var t = pulseTime * u.speed;  // Jeder Node hat eigene Geschwindigkeit
+    
+    // Compound Motion: 2 Frequenzen überlagert für organische Bahnen
+    m.position.x = u.ox + Math.sin(t * 1.3 + u.phase) * u.amp * 0.9
+                      + Math.sin(t * 2.7 + u.phase * 0.5 + 1.0) * u.amp * 0.4;
+    m.position.y = u.oy + Math.sin(t * 0.9 + u.phase * 0.7 + 1.2) * u.amp * 0.8
+                      + Math.sin(t * 1.8 + u.phase * 1.4 + 2.3) * u.amp * 0.35;
+    m.position.z = u.oz + Math.sin(t * 0.7 + u.phase * 1.3 + 2.5) * u.amp * 1.0
+                      + Math.sin(t * 2.1 + u.phase * 0.3 + 0.5) * u.amp * 0.45;
+    
+    // Rotation auf allen 3 Achsen
+    m.rotation.x = Math.sin(t * 0.8 + u.phase) * 0.3;
+    m.rotation.y = Math.cos(t * 0.6 + u.phase * 0.9) * 0.3;
+    m.rotation.z = Math.sin(t * 0.4 + u.phase * 1.2 + 1.0) * 0.15;
+    
+    // Glow-Halo pulsiert + skaliert mit
+    if(m.children[0]) {
+        m.children[0].material.opacity = 0.04 + Math.sin(pulseTime * 1.2 + u.phase) * 0.1;
+        m.children[0].scale.set(f * 1.3, f * 1.3, f * 1.3);
+    }
+    // Emissive + Opacity pulsieren
+    m.material.emissiveIntensity = 0.1 + Math.sin(pulseTime * 0.9 + u.phase) * 0.08;
+    m.material.opacity = 0.75 + Math.sin(pulseTime * 0.5 + u.phase * 0.8) * 0.1;
+});
+```
+
+**Links folgen den Nodes** (BufferGeometry muss bei jeder Node-Bewegung updated werden):
+```javascript
+linkGroup.children.forEach(function(line, i) {
+    var d = linkData[i]; if(!d) return;
+    var s = nodeMap[d.s], t = nodeMap[d.t];
+    if(!s || !t) return;
+    var pos = line.geometry.attributes.position.array;
+    pos[0]=s.position.x; pos[1]=s.position.y; pos[2]=s.position.z;
+    pos[3]=t.position.x; pos[4]=t.position.y; pos[5]=t.position.z;
+    line.geometry.attributes.position.needsUpdate = true;
+});
+```
+
+### 3D HTML mit Community-basiertem Layout
+
+Statt Force-Layout (das bei 1136 dicht vernetzten Nodes einen Klumpen bildet) kann man **Community-basiertes Layout** verwenden:
+
+1. **Fibonacci-Sphere** für Community-Zentren (gleichmässige Verteilung auf Kugeloberfläche)
+2. **Jeder Community-Knoten** innerhalb einer kleinen Sphäre um sein Zentrum (Radius: 60-200)
+3. **Cross-Community Kollisionserkennung** — Nodes verschiedener Communities werden auseinandergeschoben (minDist: 40)
+4. **Skalierung** auf die gewünschte Ausdehnung (1.6× für ~3× Original-Spread)
+
+```python
+golden_angle = math.pi * (3 - math.sqrt(5))
+for i, c in enumerate(sorted_comms):
+    theta = golden_angle * i
+    phi = math.acos(1 - 2 * (i + 0.5) / n_comms)
+    radius = 500 + len(members) * 2
+```
+
+Scott bevorzugt **durcheinandergemischte** Nodes (Positionen per Zufall shuffeln) statt Community-Cluster.
+
+### vis-network Cleanup (Buttons entfernen)
+
+vis-network zeigt Zoom +/- Buttons wenn `navigationButtons: true`. Für cleanen Look:
+
+```javascript
+interaction: {
+    hover: true,
+    tooltipDelay: 150,
+    navigationButtons: false,  // ← KEINE Zoom-Buttons
+    keyboard: true,
+},
+```
+
+### Combined Split-View (beide Graphen in einem Fenster)
+
+`brain-3d.html` zeigt beide Graphen 50/50 nebeneinander in Iframes:
+
+```html
+<style>
+body{background:#06061a;overflow:hidden;display:flex;width:100vw;height:100vh}
+iframe{border:none;width:50%;height:100vh;background:#06061a}
+</style>
+<iframe src="http://localhost:5000/brain.html?v=..." allow="webgl"></iframe>
+<iframe src="http://localhost:5000/graph-3d.html?v=..." allow="webgl"></iframe>
+```
+
+Cache-Busting via `?v=%random%` im Bat-File (Windows `%random%` = Zufallszahl bei jedem Aufruf).
+
+### Batch-Datei mit Cache-Busting
+
+Der Desktop-Bat verwendet `?v=%random%` um Browser-Cache zu umgehen:
+
+```bat
+start "" msedge --app="http://localhost:5000/brain-3d.html?v=%random%" --no-first-run
+```
+
+`%random%` ist eine eingebaute Windows-Umgebungsvariable, die bei jedem Aufruf einen neuen Zufallswert liefert → Browser lädt die Seite frisch. Zusätzlich Cache-Control Meta-Tags im HTML:
+```html
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+```
+
+### Datei-Pfade (aktualisiert Juni 2026)
+
+graphify's `graph.json` (NetworkX JSON-Format) muss in `3d-force-graph`-Format konvertiert werden:
+
+| graphify-Format (NetworkX) | 3d-force-graph-Format |
+|---|---|
+| `nodes: [{id, label, community, file_type, ...}]` | `nodes: [{id, label, val, color, community, ...}]` |
+| `links: [{source, target, relation, weight, ...}]` | `links: [{source, target, relation}]` |
+
+**Wichtige Transformationen:**
+1. **source/target** sind in graphify direkt die Node-IDs (z.B. `"scripts::brain"`) — können 1:1 übernommen werden
+2. **val** (Node-Grösse) wird aus dem Degree berechnet: `2 + (degree / max_degree) * 10`
+3. **color** wird aus der Community generiert (91+ Farben via HSL-Palette)
+4. **link**-source/target bleiben Strings (kein Object-Reference-Format nötig)
+
+### Community-Farben generieren (91+)
+
+```python
+import colorsys
+
+def generate_palette(n):
+    """Generate n distinct vibrant colors"""
+    colors = []
+    for i in range(n):
+        hue = i / n
+        sat = 0.75 + 0.25 * (i % 3 / 3)
+        light = 0.55 + 0.15 * (i % 5 / 5)
+        r, g, b = colorsys.hls_to_rgb(hue, light, sat)
+        colors.append(f'#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}')
+    return colors
+```
+
+### Schlüssel-Features der 3D HTML
+
+| Feature | Implementierung |
+|---------|----------------|
+| **Auto-Rotation** | `onEngineTick`-Callback rotiert Kamera sinusförmig um Y-Achse |
+| **Node-Grösse** | Basierend auf Degree (Anzahl Verbindungen) |
+| **Community-Farben** | HSL-Palette, 91+ distinct colours |
+| **Kanten-Partikel** | `linkDirectionalParticles: 2` — farbige Teilchen fliessen über Edges |
+| **Hover-Tooltip** | Zeigt Name, Typ, Community |
+| **Klick-Fokus** | Kamera fliegt sanft zum angeklickten Node |
+| **Warm-Mode** | Toggle schaltet auf warme Farbpalette (orange/rot) |
+| **Auto-Rotation Toggle** | An/Aus Button |
+| **Reset-View** | Kamera auf Startposition zurücksetzen |
+
+### Datei-Pfade
+
+```
+D:\jerrys-brain\
+├── graphify-merged\graphify-out\
+│   ├── graph.html           ← 2D vis.js Version (von graphify generiert)
+│   ├── graph-3d.html        ← 🌟 3D Version (vom Agent erstellt)
+│   └── graph.json           ← Rohdaten (NetworkX JSON)
+├── web\
+│   ├── brain.html           ← 2D vis.js (Jerry's Brain)
+│   └── graph-3d.html        ← 🌟 Kopie der 3D Version
+```
+
+### 3D HTML regenerieren
+
+Wenn der Graph aktualisiert wurde (neues `graphify merge` oder neues `cluster-only`), muss die 3D HTML neu gebaut werden:
+
+```python
+# Python-Skript (in execute_code oder direkt):
+# 1. graph.json lesen
+# 2. Nodes/Links konvertieren (Community-Farben + Degree-Grössen)
+# 3. HTML-Template mit 3d-force-graph generieren
+# 4. Nach D:\jerrys-brain\graphify-merged\graphify-out\graph-3d.html schreiben
+# 5. Kopie nach D:\jerrys-brain\web\graph-3d.html
+
+# Schlüssel-Konfiguration der 3d-force-graph Instanz:
+ForceGraph3D()(container)
+    .graphData(graphData)
+    .nodeColor(node => node.color)
+    .nodeVal(node => node.val)
+    .nodeLabel(node => node.label)
+    .linkDirectionalParticles(2)
+    .linkDirectionalParticleWidth(2)
+    .linkDirectionalParticleSpeed(0.008)
+    .linkDirectionalParticleColor(() => '#667eea')
+    .backgroundColor('#0a0a0f')
+    .d3AlphaDecay(0.02)
+    .d3VelocityDecay(0.3)
+    .d3AlphaMin(0.001)
+    .warmupTicks(200)
+    .cooldownTicks(0)  # never stop simulating
+```
+
+Siehe `references/3d-force-graph-visualization.md` für das vollständige HTML-Template mit allen Features.
+
+## Complementary Tool: Graphify (installed June 2026)
+
+Graphify (`graphifyy` on PyPI, 3.7k+ GitHub stars, MIT) is an open-source knowledge graph builder installed as a **complement** to this in-house system. It builds queryable knowledge graphs from code, docs, PDFs, images — using Tree-sitter AST parsing + optional LLM semantic extraction.
+
+### Why Both?
+
+| Aspect | In-House System (this skill) | Graphify |
+|--------|------------------------------|----------|
+| **Data source** | Manual seed scripts (seed_everything.py) | Auto-detect + extract from any folder |
+| **Focus** | Oracle decks, templates, credentials, memory facts | Code structure, project docs, cross-file relationships |
+| **Graph type** | Semantic knowledge graph (manually curated) | AST + semantic extraction (auto-generated) |
+| **Output** | `brain.html` (vis.js, 4-level concentric) | `graph.html` (vis-network, force-directed) |
+| **Query** | NetworkX Python scripts | `graphify query "question"` (BFS/DFS) |
+| **Update freq** | On-demand (build.py) | `graphify update` (incremental, code-only) |
+
+**Both outputs coexist** — `brain.html` under `web/`, Graphify outputs under `<path>/graphify-out/`. Open both in browser to compare.
+
+### How Graphify Works
+
+**Install** (already done — D:/jerrys-brain/labor/graphify-out/ exists):
+```bash
+uv tool install graphifyy[all]          # 149 packages incl. PDF, Office, Video, MCP
+graphify install --platform hermes      # writes SKILL.md to ~/.hermes/skills/graphify/
+```
+
+**Two modes:**
+
+1. **Code-only (0 tokens, rein lokal):** `graphify update <path>` — Uses Tree-sitter only, no LLM. Parses .py/.js/.go/.rs/.ts/.md etc. Outputs `graph.html`, `graph.json`, `GRAPH_REPORT.md` under `<path>/graphify-out/`. The `--update` flag means it re-extracts only changed files.
+
+2. **Full semantic (+LLM tokens):** `graphify <path>` — Adds LLM-powered extraction for docs/PDFs/images. Uses configured API key (GEMINI, ANTHROPIC, OPENAI, DEEPSEEK, etc.). For Scott's jerrys-brain: ~75k-150k tokens one-time (~$0.01-0.03 on DeepSeek), then queries at ~1.7k tokens each (71.5× reduction vs naive reading).
+
+### Token Economics for Semantic Mode
+
+| Step | Tokens | Cost (DeepSeek) |
+|------|--------|:----------------:|
+| One-time build (full jerrys-brain) | ~75k-150k input | ~$0.01-0.03 |
+| Per query (`graphify query "..."`) | ~1,700 | ~$0.0001 |
+| Daily update (`graphify update`) | **0** (code-only) | **$0** |
+
+The 71.5× token reduction means: once built, every question costs ~1.7k tokens instead of reading the entire corpus. Worth the one-time build investment.
+
+### CLI Commands
+
+```bash
+# Build (code-only, 0 tokens)
+graphify update <path>
+
+# Build (full semantic, needs API key)
+graphify <path>                          # or graphify extract <path> --backend deepseek
+graphify <path> --mode deep              # aggressive INFERRED edges
+
+# Query an existing graph
+graphify query "question"                # BFS traversal
+graphify query "question" --budget 1500  # cap at N tokens
+
+# Graph analysis
+graphify path "NodeA" "NodeB"            # shortest path between concepts
+graphify explain "NodeName"              # plain-language explanation
+
+# Incremental update (code-only, 0 tokens)
+graphify update <path>
+
+# Local LLM (future — needs Ollama running locally)
+graphify extract <path> --backend ollama
+
+# Watch mode (auto-rebuild on changes)
+graphify watch <path>
+
+# Export options
+graphify export html                     # default
+graphify export obsidian                 # Obsidian vault
+```
+
+### When to Use Graphify vs In-House System
+
+**Use Graphify for:**
+- First-time structural scan of a new project/codebase
+- Discovering hidden connections between files (surprising connections feature)
+- Quick graph queries without writing Python/NetworkX code
+- Visualizing code architecture (AST call graphs, module dependencies)
+- `graphify path "X" "Y"` — what connects two concepts?
+
+**Use In-House System for:**
+- Jerry's curated knowledge (credentials, memory facts, deck metadata)
+- Manually crafted semantic relationships (Theme→Deck, Color→Template)
+- The 4-level concentric visualisation Scott prefers
+- Dream sessions / connection audits
+
+### Local-Only Setup (Scott's Preference)
+
+Graphify works 100% locally without any API key when using only the `update` command (code-only mode). For PDF/doc semantic extraction without cloud:
+- Option A: Accept the one-time ~$0.03 cost for a full build on a reliable LLM backend.
+  **⚠️ CRITICAL — Pitfalls with DeepSeek backend:**
+  1. **Env var not exported:** Hermes' `api_key_env: DEEPSEEK_API_KEY` config does NOT export the key to subprocess shells — `printenv DEEPSEEK_API_KEY` returns empty even though Hermes itself uses DeepSeek.
+  2. **Key type mismatch:** The key Hermes uses is actually an **OpenRouter key**, not a native DeepSeek API key. Graphify's `--backend deepseek` call to `https://api.deepseek.com` returns **401 Authentication Failed** even when the key is correctly set as an env var.
+  3. **Env var propagation in bash**: When chaining commands (`DEEPSEEK_API_KEY=key cd /path && graphify ...`), the env var only applies to `cd`, not to `graphify`. Must use: `cd /path && DEEPSEEK_API_KEY=key graphify ...` (var on the same command as graphify).
+  → **Solution:** Get a REAL DeepSeek key from https://platform.deepseek.com/api_keys, or use `--backend ollama` with a local Ollama instance.
+- Option B: Use `--backend ollama` with a local Ollama instance (requires Ollama installation)
+- Option C: Skip semantic entirely — `graphify update` still produces a useful code-structure graph at 0 tokens
+
+### ⚠️ Large Corpus Pitfall — Sub-Graph Merge Workaround
+
+`graphify update <path>` or `graphify extract <path>` **hangs silently** on large corpora (>~1000 files). The detect/scan phase produces no stdout output and never completes within reasonable timeouts (300s+). This is reproducible on Windows for D:\jerrys-brain (6,681 files).
+
+**Workaround — build sub-graphs per folder, then merge:**
+
+```bash
+# Step 1: Build per-folder (only folders with code files)
+graphify update D:/jerrys-brain/scripts
+graphify update D:/jerrys-brain/labor
+graphify update D:/jerrys-brain/pinterest-pins
+graphify update D:/jerrys-brain/brain
+graphify update D:/jerrys-brain/web
+graphify update D:/jerrys-brain/material
+# Skip: canva, wallart, 'Instagram Video + Transcribe' (no code)
+
+# Step 2: Merge all sub-graphs into one
+graphify merge-graphs \
+  /d/jerrys-brain/scripts/graphify-out/graph.json \
+  /d/jerrys-brain/labor/graphify-out/graph.json \
+  /d/jerrys-brain/pinterest-pins/graphify-out/graph.json \
+  /d/jerrys-brain/brain/graphify-out/graph.json \
+  /d/jerrys-brain/web/graphify-out/graph.json \
+  /d/jerrys-brain/material/graphify-out/graph.json \
+  --out /d/jerrys-brain/graphify-out/merged-graph.json
+
+# Step 3: Generate HTML + report from merged JSON
+# Create a directory with graph.json + minimal pipeline files
+mkdir -p /d/jerrys-brain/graphify-merged/graphify-out
+cp /d/jerrys-brain/graphify-out/merged-graph.json /d/jerrys-brain/graphify-merged/graph.json
+# Create .graphify_extract.json (same as graph.json for cluster-only)
+cp /d/jerrys-brain/graphify-out/merged-graph.json /d/jerrys-brain/graphify-merged/.graphify_extract.json
+
+# Step 4: Cluster + generate HTML + report
+graphify cluster-only D:/jerrys-brain/graphify-merged \
+  --graph D:/jerrys-brain/graphify-merged/graph.json
+
+# Output: D:/jerrys-brain/graphify-merged/graphify-out/
+# ├── graph.html    ← interactive visualization
+# ├── graph.json    ← full merged graph
+# └── GRAPH_REPORT.md ← analysis report
+```
+
+**Per-folder results from June 2026 session:**
+| Folder | Nodes | Edges | Communities |
+|--------|:-----:|:-----:|:-----------:|
+| pinterest-pins | 602 | 568 | 46 |
+| material | 283 | 281 | 19 |
+| web | 140 | 379 | 13 |
+| scripts | 66 | 67 | 13 |
+| labor | 38 | 33 | 8 |
+| brain | 7 | 6 | 2 |
+| **Total (merged)** | **1,136** | **1,334** | **91** |
+
+**`graphify update` vs `graphify extract` on this system:**
+| Command | Works? | Notes |
+|---------|:------:|-------|
+| `update <small-folder>` | ✅ | Fast, 0 tokens. Output in seconds. |
+| `update <full-corp>` | ❌ | Hangs on detect phase (>300s). Use per-folder. |
+| `extract <path> --backend deepseek` | ❌ | 401 auth — OpenRouter key. |
+| `extract <path>` (no backend) | ❌ | Fails if any doc/pdf/image files exist. |
+| `merge-graphs` | ✅ | Works on merged JSON. Fast. |
+| `cluster-only <path>` | ✅ | Regenerates HTML + report from existing graph.json. |
+
+See `references/graphify-setup.md` for full installation log, 401 auth error details, and recommended two-phase workflow.
+
+
 ## Token Savings
 
 | Operation | Without Graph | With Graph | Savings |
@@ -1098,6 +1640,7 @@ Wenn Scott sagt "träum mal für X Minuten", dann:
 - `manifest.json` — PWA manifest (auto-generated by build.py, `display: standalone` for app-mode)
 
 ### Reference Files
+- `references/dashboard-embedding.md` — Streamlit Dashboard with embedded vis.js + Three.js graphs (iframe pattern, port checks, launch order)
 - `references/data-migration-pattern.md` — Copy protocol for Scott's projects
 - `references/long-term-vision.md` — Roadmap to local Hermes + Jetson hardware
 - `references/flask-server-windows-pitfall.md` — Flask vs http.server vs static HTML
@@ -1110,3 +1653,4 @@ Wenn Scott sagt "träum mal für X Minuten", dann:
 - `references/http-server-and-cache-pitfalls.md` — HTTP server death, browser cache, and the verification protocol (CONSULT when user reports "it works in chat but not in my browser")
 - `references/desktop-audit-and-material-seed.md` — Protocol for auditing Desktop folders, classifying materials, copying to D:\\jerrys-brain\\material\\, and seeding the graph (CONSULT when Scott asks to clean the Desktop)
 - `references/ffmpeg-card-slideshow.md` — Erstelle 10s-Slideshow-Videos aus Karten-Bildern via ffmpeg. Konkretes Kommando-Template für concat-demuxer + Scale/Pad auf 1080p.
+- `references/ollama-hybrid-queries.md` — Hybrid-Query-Muster: Python liest Graph (0 Tokens), Ollama fasst lokal zusammen (32K Context Limit). Enthält Code-Template + Performance-Daten.
