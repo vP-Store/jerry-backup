@@ -105,10 +105,22 @@ On Windows, the cron scheduler (via Scheduled Task) launches `no_agent: true` sc
 | Recurring "no delivery" on same job | Gateway crashes between runs | Add Gateway Watchdog to the cron job itself |
 | `no_agent: true` job shows "ok" but no output | Windows Scheduled Task stdout capture | Switch to agent-driven mode (`no_agent: false` + terminal()) |
 
+## Session DB Maintenance
+
+A bloated session database (`state.db`) degrades every Hermes operation — session search slows, cron delivery can time out, and general responsiveness suffers. After weeks of heavy use, the DB can exceed 200MB.
+
+**Key facts from production cleanup:**
+- 237 MB → 26.2 MB after deleting old user sessions and optimizing
+- 6.188 orphaned messages removed
+- DB health directly affects cron job reliability
+
+👉 **Full guide:** `references/session-db-maintenance.md` — CLI prune, SQLite bulk delete, message cleanup, VACUUM optimize, and verification.
+
 ## Pitfalls
 
 - **Status "ok" ≠ delivery.** The cron scheduler and gateway are independent processes. "ok" means the script ran — nothing about where the output went.
 - **Gateway can crash silently.** The Scheduled Task may show "Running" while the actual process is dead. Always check `hermes gateway status` → look for the PID.
+- **Bloated session DB hurts everything.** Run `hermes sessions optimize` periodically. If the DB is >50MB, check `references/session-db-maintenance.md` for cleanup steps.
 - **Gateway logs rotate.** If the crash was days ago, the relevant log section may already be in `gateway.log.1`. Check both.
 - **Cron jobs run with `skip_memory=True` by default.** They don't see your memory — don't expect them to act on remembered context unless you pass explicit context.
 - **`deliver: "all"` resolves at fire time.** If WhatsApp was connected at creation time but not at fire time, the job won't retroactively know about it. Only currently-connected platforms receive delivery.

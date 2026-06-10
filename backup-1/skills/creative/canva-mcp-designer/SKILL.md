@@ -135,7 +135,18 @@ The AWS S3 pre-signed URLs contain `X-Amz-Credential=AKIA...` patterns. Hermes' 
 - Use the clean **Canva Edit URL** for manual access
 - Temporarily disable secret redaction if doing bulk downloads (`hermes config set security.redact_secrets false` then restart — **not recommended** as permanent change)
 
-### 3. Canva.com is blocked in Hermes' browser environment
+### 5. npx mcp-remote via subprocess fails for tool calls
+
+Direct `subprocess.run(["npx", "-y", "mcp-remote@latest", "https://mcp.canva.com/mcp"], input=json_payload)` does NOT work. The mcp-remote proxy uses HTTP-first transport — it connects to the remote server, but the STDIO input (JSON-RPC tool call) is never forwarded. The proxy starts, connects, then immediately shuts down.
+
+**Fix:** Always use Hermes' integrated MCP client. Either:
+- `hermes mcp test canva` for connectivity checks
+- The `mcp` Python package's `stdio_client` + `ClientSession` for programmatic use
+- Let Hermes handle the MCP transport internally
+
+Manually calling `mcp-remote` via subprocess is unreliable for tool execution.
+
+### 6. Canva.com is blocked in Hermes' browser environment
 
 The browser tool can't navigate to `canva.com` (net::ERR_CONNECTION_CLOSED). Scott needs to open edit URLs manually in his own browser.
 

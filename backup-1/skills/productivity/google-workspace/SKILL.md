@@ -25,6 +25,7 @@ Gmail, Calendar, Drive, Contacts, Sheets, and Docs — through Hermes-managed OA
 
 - `references/gmail-search-syntax.md` — Gmail search operators (is:unread, from:, newer_than:, etc.)
 - `references/gmail-cleanup-automation.md` — Rules-based daily inbox sorting with label catch-all (no delete)
+- `references/sheets-api-fallback.md` — Read Sheet data when Sheets API is disabled (drive download + openpyxl)
 
 ## Scripts
 
@@ -337,7 +338,7 @@ All commands return JSON. Parse with `jq` or read directly. Key fields:
 | `REFRESH_FAILED` | Token revoked or expired — redo Steps 3-5 |
 | `HttpError 403: Insufficient Permission` | Missing API scope — `$GSETUP --revoke` then redo Steps 3-5 |
 | `AUTHENTICATED (partial)` or "Token missing scopes" | New write capabilities (Drive write/delete, Docs create/edit) require re-authorization. `$GSETUP --revoke` then redo Steps 3-5 to grant the upgraded scopes. |
-| `HttpError 403: Access Not Configured` | API not enabled — user needs to enable it in Google Cloud Console |
+| `HttpError 403: Access Not Configured` | API not enabled — user needs to enable it in Google Cloud Console. **Workaround:** download via `drive download FILE_ID --output file.xlsx` and parse with openpyxl locally instead; see `references/sheets-api-fallback.md` |
 | `ModuleNotFoundError` | Run `$GSETUP --install-deps` |
 | `HttpError 400: "Invalid label: X"` | google_api.py `gmail modify --add-labels` passes label **names** as IDs. Works for system labels (INBOX, UNREAD) but fails for user labels. Fix: use direct API calls with label_map (name→ID dict) — see `references/gmail-cleanup-automation.md` |
 
